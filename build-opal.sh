@@ -45,6 +45,11 @@ git clone --quiet --depth 1 --branch "$TAILSCALE_VERSION" \
   https://github.com/tailscale/tailscale.git "$SOURCE_DIR"
 
 echo
+echo "===== Applying upstream mwan3 compatibility patch ====="
+git -C "$SOURCE_DIR" apply --check "$ROOT_DIR/route_mwan3.patch"
+git -C "$SOURCE_DIR" apply "$ROOT_DIR/route_mwan3.patch"
+
+echo
 echo "===== Building for GL-SFT1200 (linux/mipsle, hardfloat) ====="
 (
   cd "$SOURCE_DIR"
