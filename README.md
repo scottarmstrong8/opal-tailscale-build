@@ -1,6 +1,6 @@
 # GL.iNet Opal Tailscale build
 
-This repository builds an **uncompressed** Tailscale combined CLI/daemon executable for the GL.iNet GL-SFT1200 (Opal), using the same architecture mapping and Go build flags as the Lanrat OpenWrt Tailscale repository.
+This repository builds an **uncompressed** Tailscale combined CLI/daemon executable for the GL.iNet GL-SFT1200 (Opal), following the Opal community guide's manual build command and Lanrat's MIPS Siflower architecture mapping.
 
 ## Build target
 
