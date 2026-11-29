@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'build-opal.sh'
+      - 'build-helper.sh'
+      - 'set-exit-node.go'
+      - 'files/**'
       - '.github/workflows/build-opal.yml'
   workflow_dispatch:
 
@@ -23,13 +26,18 @@ jobs:
         with:
           go-version: '1.27.4'
 
-      - name: Build uncompressed Opal binary
+      - name: Build uncompressed Opal Tailscale daemon
         run: bash ./build-opal.sh
 
-      - name: Upload binary artifact
+      - name: Build Opal exit-node helper
+        run: bash ./build-helper.sh
+
+      - name: Upload binaries
         uses: actions/upload-artifact@v4
         with:
-          name: tailscaled-opal-mipsle-hardfloat
-          path: dist/tailscaled-opal-mipsle-hardfloat
+          name: opal-tailscale-mipsle-hardfloat
+          path: |
+            dist/tailscaled-opal-mipsle-hardfloat
+            dist/set-exit-node-opal-mipsle-hardfloat
           if-no-files-found: error
           retention-days: 7
