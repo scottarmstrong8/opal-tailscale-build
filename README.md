@@ -1,97 +1,72 @@
 # GL.iNet Opal Tailscale
 
-Reproducible build and configuration files for running Tailscale on the GL.iNet GL-SFT1200 (Opal, Siflower MIPS).
+Reproducible build and one-command deployment for the GL.iNet GL-SFT1200 (Opal, Siflower MIPS).
 
-The repository is the source of truth for build and configuration files. **Do not commit router state, node keys, auth keys, credentials, or device-specific exit-node addresses.**
+The repository is the source of truth for build and configuration files. **Never commit router state, node keys, auth keys, credentials, or device-specific exit-node addresses.**
 
-## Build target
+## One-command install
 
-- Tailscale: `v1.104.7`
-- Go: `1.27.4` (Go 1.27 or newer is required for the Opal's Linux 4.14 kernel)
-- GOOS: `linux`
-- GOARCH: `mipsle`
-- GOMIPS: `hardfloat` (Siflower mapping)
-- CGO: disabled
-- Daemon build tag: `ts_include_cli`
-- Linker flags: `-s -w`
-- UPX: not used
+After the first GitHub Release has been published, connect to the Opal by SSH and run:
 
-The architecture mapping follows [Lanrat's upstream build script](https://github.com/lanrat/openwrt-tailscale-repo/blob/main/build.sh).
+```sh
+wget -qO- https://raw.githubusercontent.com/scottarmstrong8/opal-tailscale-build/main/install-opal.sh | sh -s -- --exit-node 100.x.y.z
+```
 
-## Reproducible builds
+Replace `100.x.y.z` with the Tailscale IP of your own exit node (for example, your Flint 2). This command downloads the installer from this repository; the installer downloads the binaries and configuration files from the latest published GitHub Release.
 
-Run in a GitHub Codespace or another Linux environment with Go 1.27+ and Git:
+The installer:
+- Validates the supplied IPv4 exit-node address.
+- Downloads the daemon, helper, procd service, and firewall snippet.
+- Verifies SHA-256 checksums before making changes.
+- Backs up existing daemon/helper/service/firewall files under `/overlay/backups/`.
+- Preserves `/overlay/tailscaled.state` and the router's existing Tailscale identity.
+- Installs/enables the procd service and installs the exit-node preference.
+- Adds the LAN masquerade rule once and applies it immediately.
+- Prints basic service, interface, route, and firewall verification.
 
-```bash
+Run it as root on the Opal. It is designed to be safe to run again for updates. Keep local access available during initial testing: restarting the Tailscale service can briefly interrupt remote connectivity.
+
+## Publishing a release
+
+Create and push a version tag after reviewing the changes:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The tag-triggered GitHub Actions workflow builds both MIPS binaries, prepares the configuration assets and checksums, and publishes them as GitHub Release assets. The installer uses the latest published release.
+
+## Reproducible local builds
+
+Requires Linux, Git, and Go 1.27 or newer:
+
+```sh
 bash build-opal.sh
 bash build-helper.sh
 ```
 
-The outputs are written to:
+Build target:
+- Tailscale: `v1.104.7`
+- GOOS: `linux`
+- GOARCH: `mipsle`
+- GOMIPS: `hardfloat`
+- CGO disabled; UPX not used
+- Daemon build tag: `ts_include_cli`
 
-- `dist/tailscaled-opal-mipsle-hardfloat`
-- `dist/set-exit-node-opal-mipsle-hardfloat`
+## Repository files
 
-GitHub Actions builds both binaries on pushes affecting the build/configuration files and on manual workflow dispatch. The binaries are uploaded together as a seven-day workflow artifact; they are not committed to Git.
+- `build-opal.sh`: builds the Tailscale daemon.
+- `build-helper.sh` and `set-exit-node.go`: build the configurable exit-node helper.
+- `files/tailscale.init`: tested procd service.
+- `files/firewall.user.snippet`: persistent LAN-to-exit-node NAT rule.
+- `install-opal.sh`: one-command router installer.
+- `.github/workflows/build-opal.yml`: short-lived build artifacts on main updates.
+- `.github/workflows/release-opal.yml`: versioned release assets for the installer.
 
-## Router files
+## Safety and recovery
 
-- `files/tailscale.init`: tested procd service definition.
-- `files/firewall.user.snippet`: persistent NAT rule required for LAN clients routed through the exit node.
-- `set-exit-node.go`: one-time helper for selecting an exit node through the local Tailscale daemon API.
-
-### Install the daemon and procd service
-
-The tested Opal service runs the daemon with:
-
-```sh
-/overlay/tailscaled --state=/overlay/tailscaled.state --socket=/tmp/tailscaled.sock
-```
-
-Install the daemon at `/overlay/tailscaled`, then install the service file as `/etc/init.d/tailscale`. Enable it at boot and start it:
-
-```sh
-chmod 755 /etc/init.d/tailscale
-/etc/init.d/tailscale enable
-/etc/init.d/tailscale start
-```
-
-The service uses procd supervision and respawn. Standard output and errors are sent to the system log.
-
-**Preserve `/overlay/tailscaled.state` when updating the daemon.** It contains the router's persistent Tailscale identity and preferences. Never upload or commit it.
-
-### Configure the exit node
-
-Build the helper and copy it to the router. Run it once with the Tailscale IP of the desired exit node:
-
-```sh
-/overlay/set-exit-node <exit-node-tailscale-ip>
-```
-
-For example, substitute the actual exit-node IP assigned in your own tailnet. The helper enables LAN access while selecting that exit node. This is a configuration action, not a boot-time service; Tailscale persists the preference in its state.
-
-### Route LAN clients through the exit node
-
-Append the contents of `files/firewall.user.snippet` to `/etc/firewall.user`. The rule masquerades traffic leaving through `tailscale0`, allowing LAN clients to use the router's Tailscale exit-node route.
-
-### Verify
-
-Useful checks on the router:
-
-```sh
-ubus call service list '{"name":"tailscale"}'
-ip addr show tailscale0
-ip route show table 52
-ip route get 1.1.1.1
-iptables -t nat -C POSTROUTING -o tailscale0 -j MASQUERADE
-```
-
-Confirm the procd instance is running, `tailscale0` is up, the Tailscale routing table has its default route, and the NAT rule exists. Test internet access from a LAN client as well.
-
-## Recovery and safety
-
-- Keep a backup of the working daemon before replacing it.
-- Do not overwrite or delete `/overlay/tailscaled.state` during a binary update.
-- Do not disable the working service until a replacement binary has been copied and checked.
-- Test reboot/autostart only when local access to the router is available in case remote connectivity does not return.
-- Keep private router state and tailnet credentials out of this repository.
+- The installer backs up files it replaces under `/overlay/backups/`.
+- It never overwrites or deletes `/overlay/tailscaled.state`.
+- Keep a local recovery path available while testing a service restart.
+- Do not publish router state, auth keys, node keys, or personal exit-node IPs.
