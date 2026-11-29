@@ -1,0 +1,4 @@
+# Masquerade LAN traffic routed through the Tailscale exit node.
+if ! iptables -t nat -C POSTROUTING -o tailscale0 -j MASQUERADE 2>/dev/null; then
+    iptables -t nat -A POSTROUTING -o tailscale0 -j MASQUERADE
+fi
